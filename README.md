@@ -1,6 +1,55 @@
 # BigDataSpark
 
-Анализ больших данных - лабораторная работа №2 - ETL реализованный с помощью Spark
+## Запуск
+
+Запустите Docker и выполните команды по порядку из корня репозитория.
+
+```powershell
+docker compose up -d --wait db clickhouse
+docker compose run --rm -T spark /opt/spark/bin/spark-submit --master "local[2]" --packages org.postgresql:postgresql:42.7.14 --conf spark.jars.ivy=/tmp/.ivy2 /opt/spark/jobs/build_star.py
+docker compose run --rm -T spark /opt/spark/bin/spark-submit --master "local[2]" --packages org.postgresql:postgresql:42.7.14 --conf spark.jars.ivy=/tmp/.ivy2 /opt/spark/jobs/build_marts.py
+```
+
+При первом запуске `01_load_mock_data.sql` загружает 10 файлов CSV в `mock_data`. 
+
+`build_star.py` создаёт факт продаж и измерения в PostgreSQL.
+
+ `build_marts.py` читает таблицы и формирует витрины.
+
+## Расчёт показателей
+
+Одна запись CSV соответствует одной продаже и одному чеку. id повторяется в разных файлах, поэтому ключ продажи состоит из `source_file` и `source_id`.
+
+Выручка высчитывается по `sale_total_price`, средняя цена товаров у поставщика высчитывается по `product_price`. В витринах продуктов и качества Spark группирует записи по названию товара, категории и бренду.
+
+## Проверка
+
+Запрос к `fact_sale` выводит число продаж, количество единиц товара и выручку.
+
+```powershell
+docker compose exec -T db psql -U student -d lab2 -c "SELECT COUNT(*) AS sales, SUM(sale_quantity) AS units, SUM(sale_total_price) AS revenue FROM public.fact_sale;"
+```
+
+Для исходных CSV запрос возвращает `10000`, `54623` и `2529852.12` в порядке колонок.
+
+Запрос к ClickHouse выводит имена витрин и число строк в каждой.
+
+```powershell
+docker compose exec -T clickhouse clickhouse-client --user student --password clickhouse_local --database lab2 --query "SELECT name, total_rows FROM system.tables WHERE database = 'lab2' AND startsWith(name, 'mart_') ORDER BY name"
+```
+
+| Таблица | Витрина | Строк |
+| --- | --- | ---: |
+| `mart_customer_sales` | Продажи по клиентам | 10204 |
+| `mart_product_quality` | Качество продукции | 3234 |
+| `mart_product_sales` | Продажи по продуктам | 3236 |
+| `mart_store_sales` | Продажи по магазинам | 20052 |
+| `mart_supplier_sales` | Продажи по поставщикам | 10203 |
+| `mart_time_sales` | Продажи по времени | 13 |
+
+Команда `docker compose down` останавливает контейнеры, а данные сохраняются в томах PostgreSQL и ClickHouse.
+
+## Исходное задание
 
 Одним из самых популярных фреймворков для работы с Big Data является Apache Spark. Apache Spark - мощный фреймворк, который предлагает широкий набор функциональности для простого написания ETL-пайплайнов.
 

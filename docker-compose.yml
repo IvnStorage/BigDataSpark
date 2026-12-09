@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: lab2
+      POSTGRES_USER: student
+      POSTGRES_PASSWORD: lab2_local
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - "./исходные данные:/csv:ro"
+      - ./01_load_mock_data.sql:/docker-entrypoint-initdb.d/01_load_mock_data.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "student", "-d", "lab2"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  spark:
+    image: apache/spark:3.5.10-java17-python3
+    environment:
+      POSTGRES_PASSWORD: "lab2_local"
+      CLICKHOUSE_PASSWORD: "clickhouse_local"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./jobs:/opt/spark/jobs:ro
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.3
+    environment:
+      CLICKHOUSE_DB: lab2
+      CLICKHOUSE_USER: student
+      CLICKHOUSE_PASSWORD: "clickhouse_local"
+    volumes:
+      - chdata:/var/lib/clickhouse
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - clickhouse-client --user "$$CLICKHOUSE_USER" --password "$$CLICKHOUSE_PASSWORD" --database "$$CLICKHOUSE_DB" --query "SELECT 1"
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+
+volumes:
+  pgdata:
+  chdata:
